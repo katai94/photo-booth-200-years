@@ -70,12 +70,14 @@
 
   <section class="panel hidden" id="cameraPanel">
     <h2 style="text-align:center">เตรียมรอยยิ้มของคุณ 📸</h2>
-    <p class="note" style="text-align:center">ระบบจะถ่ายภาพ 3 ครั้ง กรุณามองกล้องและกดถ่ายในแต่ละครั้ง</p>
+    <p class="note" style="text-align:center">ระบบจะถ่ายภาพ 3 ครั้ง สามารถสลับกล้องหน้า/หลังได้ก่อนถ่ายแต่ละภาพ</p>
     <video id="video" class="camera" autoplay playsinline muted></video>
     <div class="counter" id="counter">ภาพที่ 1 / 3</div>
+    <div class="counter hidden" id="countdown" aria-live="assertive"></div>
     <div class="status" id="cameraStatus">กำลังเตรียมกล้อง…</div>
     <div class="actions">
       <button id="captureBtn">ถ่ายภาพที่ 1</button>
+      <button class="secondary" id="switchCameraBtn" type="button">สลับกล้องหน้า / หลัง</button>
       <button class="secondary" id="cancelBtn">ยกเลิก</button>
     </div>
     <div class="shots" id="shots"></div>
@@ -130,6 +132,9 @@ let selectedFrame = "FRAME_01";
 let stream = null;
 let captured = [];
 let frameImages = {};
+let cameraFacingMode = "user";
+let countdownRunning = false;
+let cameraFacingMode = "user"; // user = กล้องหน้า, environment = กล้องหลัง
 
 function setStep(n){
   ["s1","s2","s3"].forEach((id,i)=>$(id).classList.toggle("active",i===n-1));
@@ -165,6 +170,7 @@ document.querySelectorAll(".frame-choice").forEach(btn=>{
 $("startBtn").addEventListener("click",startCamera);
 $("cancelBtn").addEventListener("click",resetBooth);
 $("captureBtn").addEventListener("click",capturePhoto);
+$("switchCameraBtn").addEventListener("click",switchCamera);
 $("againBtn").addEventListener("click",resetBooth);
 
 async function startCamera(){
@@ -172,8 +178,9 @@ async function startCamera(){
     if(!navigator.mediaDevices?.getUserMedia) throw new Error("อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับกล้อง กรุณาเปิดผ่าน HTTPS");
     if(!frameImages[selectedFrame]) await prepareFrames();
     if(!frameImages[selectedFrame]) throw new Error("ยังโหลดไฟล์กรอบไม่สำเร็จ กรุณาตรวจสอบไฟล์ PNG ในโฟลเดอร์ assets");
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio:false});
-    $("video").srcObject=stream;
+    cameraFacingMode = "user";
+    await openCamera();
+    
     captured=[];
     $("shots").innerHTML="";
     $("captureBtn").disabled=false;
@@ -183,14 +190,91 @@ async function startCamera(){
     showPanel("cameraPanel"); setStep(2);
   }catch(err){alert("เปิดกล้องไม่สำเร็จ: "+err.message);}
 }
+async function openCamera(){
+  // หยุดกล้องเดิมก่อนเปลี่ยนเลนส์
+  if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}
+  stream=await navigator.mediaDevices.getUserMedia({
+    video:{
+      facingMode:{ideal:cameraFacingMode},
+      width:{ideal:1280},
+      height:{ideal:960}
+    },
+    audio:false
+  });
+  $("video").srcObject=stream;
+  $("video").style.transform = cameraFacingMode === "user" ? "scaleX(-1)" : "none";
+  $("switchCameraBtn").textContent =
+    cameraFacingMode === "user" ? "เปลี่ยนเป็นกล้องหลัง" : "เปลี่ยนเป็นกล้องหน้า";
+  await $("video").play();
+}
+
+async function switchCamera(){
+  try{
+    cameraFacingMode = cameraFacingMode === "user" ? "environment" : "user";
+    $("cameraStatus").textContent =
+      cameraFacingMode === "environment" ? "กำลังเปลี่ยนเป็นกล้องหลัง…" : "กำลังเปลี่ยนเป็นกล้องหน้า…";
+    await openCamera();
+    $("cameraStatus").textContent =
+      cameraFacingMode === "environment" ? "ใช้กล้องหลังอยู่ กดถ่ายภาพได้เลย" : "ใช้กล้องหน้าอยู่ กดถ่ายภาพได้เลย";
+  }catch(err){
+    cameraFacingMode = cameraFacingMode === "user" ? "environment" : "user";
+    $("cameraStatus").textContent = "สลับกล้องไม่สำเร็จ: " + err.message;
+  }
+}
+
+async function switchCamera(){
+  if(!stream || countdownRunning) return;
+  const btn=$("switchCameraBtn");
+  btn.disabled=true;
+  const nextMode = cameraFacingMode === "user" ? "environment" : "user";
+  try{
+    stopCamera();
+    cameraFacingMode=nextMode;
+    stream=await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:{ideal:cameraFacingMode}},
+      audio:false
+    });
+    $("video").srcObject=stream;
+    await $("video").play();
+    $("cameraStatus").textContent =
+      cameraFacingMode === "user" ? "กำลังใช้กล้องหน้า" : "กำลังใช้กล้องหลัง";
+  }catch(err){
+    cameraFacingMode = cameraFacingMode === "user" ? "environment" : "user";
+    $("cameraStatus").textContent="สลับกล้องไม่สำเร็จ กรุณาลองอีกครั้ง";
+    alert("สลับกล้องไม่สำเร็จ: "+err.message);
+  }finally{
+    btn.disabled=false;
+  }
+}
+async function startCountdown(){
+  if(countdownRunning || captured.length>=3) return;
+  countdownRunning=true;
+  $("captureBtn").disabled=true;
+  $("switchCameraBtn").disabled=true;
+  const countdown=$("countdown");
+  countdown.classList.remove("hidden");
+  for(let n=3;n>=1;n--){
+    countdown.textContent=String(n);
+    await new Promise(resolve=>setTimeout(resolve,1000));
+  }
+  countdown.textContent="ถ่าย!";
+  await new Promise(resolve=>setTimeout(resolve,250));
+  countdown.classList.add("hidden");
+  countdown.textContent="";
+  countdownRunning=false;
+  $("switchCameraBtn").disabled=false;
+  capturePhoto();
+}
 function capturePhoto(){
   const video=$("video");
   if(!video.videoWidth){$("cameraStatus").textContent="กล้องยังไม่พร้อม กรุณารอสักครู่";return;}
   const canvas=document.createElement("canvas");
   canvas.width=video.videoWidth; canvas.height=video.videoHeight;
   const ctx=canvas.getContext("2d");
-  // กล้องหน้าแสดงภาพแบบกระจก จึงกลับภาพแนวนอนให้เหมือน preview
-  ctx.translate(canvas.width,0); ctx.scale(-1,1);
+  // กล้องหน้าให้ภาพเหมือนกระจก ส่วนกล้องหลังไม่กลับภาพ
+  if(cameraFacingMode === "user"){
+    ctx.translate(canvas.width,0); ctx.scale(-1,1);
+  }
   ctx.drawImage(video,0,0,canvas.width,canvas.height);
   captured.push(canvas.toDataURL("image/jpeg",0.92));
   const thumb=document.createElement("img");
@@ -200,6 +284,7 @@ function capturePhoto(){
     $("counter").textContent=`ภาพที่ ${captured.length+1} / 3`;
     $("captureBtn").textContent=`ถ่ายภาพที่ ${captured.length+1}`;
     $("cameraStatus").textContent=`ถ่ายภาพที่ ${captured.length} แล้ว`;
+    $("captureBtn").disabled=false;
   }else{
     $("captureBtn").disabled=true;
     $("cameraStatus").textContent="ถ่ายครบ 3 ภาพแล้ว กำลังประกอบ Photo Strip";
@@ -245,6 +330,11 @@ function resetBooth(){
   $("counter").textContent="ภาพที่ 1 / 3";
   $("cameraStatus").textContent="";
   $("captureBtn").disabled=false;
+  $("switchCameraBtn").disabled=false;
+  $("countdown").classList.add("hidden");
+  $("countdown").textContent="";
+  countdownRunning=false;
+  cameraFacingMode="user";
   showPanel("choosePanel");setStep(1);
 }
 prepareFrames();
