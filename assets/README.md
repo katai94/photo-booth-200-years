@@ -1,0 +1,1 @@
+PHOTO BOOTH 200 YEARS - Frame Assets
