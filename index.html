@@ -140,6 +140,7 @@ button:disabled {
   color:var(--muted);
   min-height:24px;
   margin:10px 0;
+  line-height:1.6;
 }
 .counter {
   text-align:center;
@@ -260,7 +261,6 @@ button:disabled {
   <span class="step" id="s3">3 รับภาพ</span>
 </div>
 
-<!-- เลือกกรอบ -->
 <section class="panel" id="choosePanel">
   <h2>เลือกกรอบภาพ</h2>
   <p class="note">เลือกแบบที่ชอบ ก่อนเริ่มถ่ายภาพ</p>
@@ -290,7 +290,6 @@ button:disabled {
   </div>
 </section>
 
-<!-- หน้าถ่ายภาพ -->
 <section class="panel hidden" id="cameraPanel">
   <h2 style="text-align:center">เตรียมรอยยิ้มของคุณ 📸</h2>
 
@@ -338,7 +337,6 @@ button:disabled {
   <div class="shots" id="shots"></div>
 </section>
 
-<!-- หน้าแสดงผล -->
 <section class="panel hidden" id="resultPanel">
   <h2 style="text-align:center">ภาพ Photo Strip ของคุณ</h2>
 
@@ -367,7 +365,8 @@ button:disabled {
 
 <script>
 const APP_CONFIG = {
-  APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycbweeSEFHWz3dy0qil4igzYZabLYoo0VDNh9B5lIohkFVLrNQVWKiQN8ciGUhh2SOhqk/exec",
+  APPS_SCRIPT_URL:
+    "https://script.google.com/macros/s/AKfycbweeSEFHWz3dy0qil4igzYZabLYoo0VDNh9B5lIohkFVLrNQVWKiQN8ciGUhh2SOhqk/exec",
 
   FRAME_01_URL: "assets/FRAME_01.png",
   FRAME_02_URL: "assets/FRAME_02.png",
@@ -380,9 +379,9 @@ const APP_CONFIG = {
     ],
 
     FRAME_02: [
-      {x:21, y:315, w:677, h:480},
-      {x:21, y:790, w:679, h:480},
-      {x:18, y:1290, w:676, h:480}
+      {x:21, y:315,  w:677, h:483},
+      {x:21, y:790,  w:679, h:483},
+      {x:18, y:1300, w:676, h:483}
     ]
   },
 
@@ -414,7 +413,7 @@ function showPanel(id) {
   });
 }
 
-// โหลดรูป
+// โหลดภาพ
 function loadImage(src) {
   return new Promise((resolve,reject) => {
     const img = new Image();
@@ -439,7 +438,7 @@ async function prepareFrames() {
     $("preview2").src = APP_CONFIG.FRAME_02_URL;
 
   } catch(err) {
-    console.warn(err);
+    console.error(err);
     $("cameraStatus").textContent = err.message;
   }
 }
@@ -464,10 +463,10 @@ $("againBtn").addEventListener("click",resetBooth);
 
 // เปิด/ปิดนับถอยหลัง
 $("timerToggle").addEventListener("change",() => {
-  const enabled = $("timerToggle").checked;
-
   $("timerDescription").textContent =
-    enabled ? "เปิดใช้งาน 3 วินาที" : "ปิดใช้งาน ถ่ายทันที";
+    $("timerToggle").checked
+      ? "เปิดใช้งาน 3 วินาที"
+      : "ปิดใช้งาน ถ่ายทันที";
 });
 
 // เปิดกล้อง
@@ -508,7 +507,7 @@ async function startCamera() {
   }
 }
 
-// เปิดกล้องตามโหมด
+// เปิดกล้อง
 async function openCamera() {
   if(stream) {
     stream.getTracks().forEach(track => track.stop());
@@ -531,8 +530,8 @@ async function openCamera() {
 
   $("switchCameraBtn").textContent =
     cameraFacingMode === "user"
-    ? "เปลี่ยนเป็นกล้องหลัง"
-    : "เปลี่ยนเป็นกล้องหน้า";
+      ? "เปลี่ยนเป็นกล้องหลัง"
+      : "เปลี่ยนเป็นกล้องหน้า";
 
   await $("video").play();
 }
@@ -553,8 +552,8 @@ async function switchCamera() {
 
     $("cameraStatus").textContent =
       cameraFacingMode === "environment"
-      ? "ใช้กล้องหลังอยู่"
-      : "ใช้กล้องหน้าอยู่";
+        ? "ใช้กล้องหลังอยู่"
+        : "ใช้กล้องหน้าอยู่";
 
   } catch(err) {
     cameraFacingMode =
@@ -570,7 +569,7 @@ async function switchCamera() {
   }
 }
 
-// เริ่มนับถอยหลัง
+// นับถอยหลังก่อนถ่าย
 async function startCountdown() {
   if(countdownRunning || captured.length>=3) return;
 
@@ -579,9 +578,7 @@ async function startCountdown() {
   $("captureBtn").disabled = true;
   $("switchCameraBtn").disabled = true;
 
-  const enabled = $("timerToggle").checked;
-
-  if(enabled) {
+  if($("timerToggle").checked) {
     const countdown = $("countdown");
     countdown.classList.remove("hidden");
 
@@ -667,7 +664,7 @@ function stopCamera() {
   }
 }
 
-// ประกอบภาพ Photo Strip และส่งไป Drive
+// ประกอบ Photo Strip
 async function composeStrip() {
   try {
     const frame = frameImages[selectedFrame];
@@ -701,9 +698,6 @@ async function composeStrip() {
     $("resultImage").src = jpeg;
     $("downloadLink").href = jpeg;
 
-    $("saveStatus").textContent =
-      "กำลังบันทึกภาพลง Google Drive...";
-
     showPanel("resultPanel");
     setStep(3);
 
@@ -711,32 +705,33 @@ async function composeStrip() {
 
   } catch(err) {
     console.error(err);
+
     $("saveStatus").textContent =
-      "เกิดข้อผิดพลาด: "+err.message;
+      "ประกอบภาพไม่สำเร็จ: "+err.message;
   }
 }
 
-// ส่งภาพไป Google Apps Script
+// ส่งภาพไป Apps Script ด้วย payload
 async function uploadPhoto(jpeg) {
-  try {
-    const response = await fetch(
-      APP_CONFIG.APPS_SCRIPT_URL,
-      {
-        method:"POST",
-        mode:"no-cors",
-        headers:{
-          "Content-Type":"text/plain;charset=utf-8"
-        },
-        body:JSON.stringify({
-          imageData:jpeg,
-          frame:selectedFrame
-        })
-      }
-    );
+  $("saveStatus").textContent =
+    "กำลังส่งภาพไป Google Drive...";
 
-    // no-cors จะไม่เปิดเผยผลตอบกลับจากเซิร์ฟเวอร์
+  try {
+    const formData = new URLSearchParams();
+
+    formData.append("payload", JSON.stringify({
+      imageData: jpeg,
+      frame: selectedFrame
+    }));
+
+    await fetch(APP_CONFIG.APPS_SCRIPT_URL, {
+      method:"POST",
+      mode:"no-cors",
+      body:formData
+    });
+
     $("saveStatus").textContent =
-      "ส่งคำขอบันทึกภาพแล้ว กรุณาตรวจสอบโฟลเดอร์ PHOTOS ใน Google Drive";
+      "ส่งคำขอแล้ว กรุณาตรวจสอบผลการบันทึกใน Google Drive";
 
   } catch(error) {
     console.error("Upload error:",error);
