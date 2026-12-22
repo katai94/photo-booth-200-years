@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f8f1">
+  <title>PHOTO BOOTH 200 YEARS</title>
+  <style>
+    :root{--green:#2f704d;--light:#eef5eb;--ink:#26332b;--muted:#718075;--line:#dce7dc}
+    *{box-sizing:border-box}
+    body{margin:0;background:#f5f8f4;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+    .wrap{max-width:980px;margin:auto;padding:24px 16px 48px}
+    header{text-align:center;margin:8px 0 24px}
+    .eyebrow{font-size:12px;letter-spacing:.18em;color:var(--green);font-weight:800}
+    h1{font-size:clamp(25px,5vw,40px);margin:8px 0 4px;letter-spacing:.02em}
+    .sub{color:var(--muted);margin:0}
+    .panel{background:white;border:1px solid var(--line);border-radius:22px;padding:20px;margin:16px 0;box-shadow:0 8px 24px #203b2510}
+    .steps{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:18px 0}
+    .step{border:1px solid var(--line);border-radius:99px;padding:8px 13px;font-size:13px;color:var(--muted)}
+    .step.active{background:var(--light);color:var(--green);border-color:#b9d2bd;font-weight:700}
+    .frames{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:440px;margin:14px auto}
+    .frame-choice{border:2px solid var(--line);border-radius:16px;background:white;padding:10px;cursor:pointer;text-align:center;color:var(--ink)}
+    .frame-choice.selected{border-color:var(--green);background:var(--light)}
+    .frame-preview{width:100%;max-width:110px;aspect-ratio:1/3;object-fit:contain;background:#f2f4f1;border-radius:8px;display:block;margin:0 auto 8px}
+    button{border:0;border-radius:12px;padding:13px 18px;background:var(--green);color:white;font-size:15px;font-weight:700;cursor:pointer}
+    button:disabled{opacity:.45;cursor:not-allowed}
+    .secondary{background:#eaf1e9;color:var(--green)}
+    .actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+    .camera{width:100%;max-width:560px;aspect-ratio:4/3;background:#17231b;border-radius:16px;display:block;margin:14px auto;object-fit:cover}
+    .status{text-align:center;color:var(--muted);min-height:24px;margin:10px 0}
+    .counter{text-align:center;font-size:26px;font-weight:800;color:var(--green);min-height:36px}
+    .shots{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+    .shots img{width:84px;aspect-ratio:4/3;object-fit:cover;border-radius:9px;background:#edf1ed}
+    .result{width:min(220px,70%);aspect-ratio:1/3;object-fit:contain;display:block;margin:14px auto;background:#f0f2ef}
+    .hidden{display:none!important}
+    .note{font-size:13px;color:var(--muted);line-height:1.6}
+    label{font-weight:700}
+    @media(max-width:520px){.wrap{padding:16px 12px 32px}.panel{padding:15px}.frames{gap:9px}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">KAENG HANG MAEW • CHANTHABURI</div>
+    <h1>PHOTO BOOTH 200 YEARS</h1>
+    <p class="sub">เก็บภาพความทรงจำในงานสมโภช 200 ปีวัดแก่ง</p>
+  </header>
+
+  <div class="steps">
+    <span class="step active" id="s1">1 เลือกกรอบ</span>
+    <span class="step" id="s2">2 ถ่ายภาพ 3 ครั้ง</span>
+    <span class="step" id="s3">3 รับภาพ</span>
+  </div>
+
+  <section class="panel" id="choosePanel">
+    <h2>เลือกกรอบภาพ</h2>
+    <p class="note">เลือกแบบที่ชอบ ก่อนเริ่มถ่ายภาพ</p>
+    <div class="frames">
+      <button type="button" class="frame-choice selected" data-frame="FRAME_01">
+        <img class="frame-preview" id="preview1" alt="ตัวอย่างกรอบสีเขียว">
+        FRAME 01 · สีเขียว
+      </button>
+      <button type="button" class="frame-choice" data-frame="FRAME_02">
+        <img class="frame-preview" id="preview2" alt="ตัวอย่างกรอบสีน้ำตาล">
+        FRAME 02 · สีน้ำตาล
+      </button>
+    </div>
+    <div class="actions"><button id="startBtn">เริ่มถ่ายภาพ</button></div>
+  </section>
+
+  <section class="panel hidden" id="cameraPanel">
+    <h2 style="text-align:center">เตรียมรอยยิ้มของคุณ 📸</h2>
+    <p class="note" style="text-align:center">ระบบจะถ่ายภาพ 3 ครั้ง กรุณามองกล้องและกดถ่ายในแต่ละครั้ง</p>
+    <video id="video" class="camera" autoplay playsinline muted></video>
+    <div class="counter" id="counter">ภาพที่ 1 / 3</div>
+    <div class="status" id="cameraStatus">กำลังเตรียมกล้อง…</div>
+    <div class="actions">
+      <button id="captureBtn">ถ่ายภาพที่ 1</button>
+      <button class="secondary" id="cancelBtn">ยกเลิก</button>
+    </div>
+    <div class="shots" id="shots"></div>
+  </section>
+
+  <section class="panel hidden" id="resultPanel">
+    <h2 style="text-align:center">ภาพ Photo Strip ของคุณ</h2>
+    <img id="resultImage" class="result" alt="ภาพ Photo Strip">
+    <div class="status" id="saveStatus"></div>
+    <div class="actions">
+      <a id="downloadLink" download="PHOTO-BOOTH.jpg"><button type="button" class="secondary">ดาวน์โหลดภาพ</button></a>
+      <button id="againBtn">ถ่ายภาพชุดใหม่</button>
+    </div>
+    <p class="note" style="text-align:center">เมื่อเชื่อมต่อระบบบันทึกแล้ว หน้านี้จะแสดง QR Code และรหัสรับภาพสำหรับดาวน์โหลดผ่านโทรศัพท์</p>
+  </section>
+</div>
+
+<script>
+/*
+  CONFIGURATION — ต้องใส่ค่าจริงก่อนเปิดใช้งาน
+  1) APPS_SCRIPT_URL: URL ของ Apps Script Web App หลัง Deploy
+  2) FRAME_01_URL / FRAME_02_URL: URL รูปกรอบที่หน้าเว็บเข้าถึงได้
+  หมายเหตุ: ไฟล์กรอบใน Google Drive ที่เป็น Private จะเปิดจาก GitHub Pages
+  โดยตรงไม่ได้ ต้องให้ Apps Script ส่งรูปกรอบ หรือเตรียมไฟล์ PNG ไว้ใน repo
+*/
+const APP_CONFIG = {
+  APPS_SCRIPT_URL: "PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE",
+  FRAME_01_URL: "assets/FRAME_01.png",
+  FRAME_02_URL: "assets/FRAME_02.png",
+  // พิกัดช่องภาพตามที่เจ้าของงานกำหนด บนไฟล์กรอบ 682 × 2048 px
+  FRAMES: {
+    FRAME_01: [
+      {x:46, y:372,  w:636, h:428},
+      {x:44, y:895,  w:635, h:430},
+      {x:48, y:1415, w:632, h:436}
+    ],
+    FRAME_02: [
+      {x:29, y:340,  w:669, h:492},
+      {x:29, y:864,  w:669, h:493},
+      {x:30, y:1392, w:668, h:487}
+    ]
+  },
+  FRAME_WIDTH: 682,
+  FRAME_HEIGHT: 2048,
+  OUTPUT_WIDTH: 682,
+  OUTPUT_HEIGHT: 2048,
+  JPEG_QUALITY: 0.92
+};
+
+const $ = id => document.getElementById(id);
+let selectedFrame = "FRAME_01";
+let stream = null;
+let captured = [];
+let frameImages = {};
+
+function setStep(n){
+  ["s1","s2","s3"].forEach((id,i)=>$(id).classList.toggle("active",i===n-1));
+}
+function showPanel(id){
+  ["choosePanel","cameraPanel","resultPanel"].forEach(x=>$(x).classList.toggle("hidden",x!==id));
+}
+function loadImage(src){
+  return new Promise((resolve,reject)=>{
+    const img=new Image();
+    img.onload=()=>resolve(img);
+    img.onerror=()=>reject(new Error("โหลดไฟล์กรอบไม่สำเร็จ: "+src));
+    img.src=src;
+  });
+}
+async function prepareFrames(){
+  try{
+    frameImages.FRAME_01=await loadImage(APP_CONFIG.FRAME_01_URL);
+    frameImages.FRAME_02=await loadImage(APP_CONFIG.FRAME_02_URL);
+    $("preview1").src=APP_CONFIG.FRAME_01_URL;
+    $("preview2").src=APP_CONFIG.FRAME_02_URL;
+  }catch(err){
+    $("cameraStatus").textContent=err.message;
+    console.warn(err);
+  }
+}
+document.querySelectorAll(".frame-choice").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    selectedFrame=btn.dataset.frame;
+    document.querySelectorAll(".frame-choice").forEach(b=>b.classList.toggle("selected",b===btn));
+  });
+});
+$("startBtn").addEventListener("click",startCamera);
+$("cancelBtn").addEventListener("click",resetBooth);
+$("captureBtn").addEventListener("click",capturePhoto);
+$("againBtn").addEventListener("click",resetBooth);
+
+async function startCamera(){
+  try{
+    if(!navigator.mediaDevices?.getUserMedia) throw new Error("อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับกล้อง กรุณาเปิดผ่าน HTTPS");
+    if(!frameImages[selectedFrame]) await prepareFrames();
+    if(!frameImages[selectedFrame]) throw new Error("ยังโหลดไฟล์กรอบไม่สำเร็จ กรุณาตรวจสอบไฟล์ PNG ในโฟลเดอร์ assets");
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio:false});
+    $("video").srcObject=stream;
+    captured=[];
+    $("shots").innerHTML="";
+    $("captureBtn").disabled=false;
+    $("captureBtn").textContent="ถ่ายภาพที่ 1";
+    $("counter").textContent="ภาพที่ 1 / 3";
+    $("cameraStatus").textContent="กล้องพร้อมแล้ว กดปุ่มเพื่อถ่ายภาพ";
+    showPanel("cameraPanel"); setStep(2);
+  }catch(err){alert("เปิดกล้องไม่สำเร็จ: "+err.message);}
+}
+function capturePhoto(){
+  const video=$("video");
+  if(!video.videoWidth){$("cameraStatus").textContent="กล้องยังไม่พร้อม กรุณารอสักครู่";return;}
+  const canvas=document.createElement("canvas");
+  canvas.width=video.videoWidth; canvas.height=video.videoHeight;
+  const ctx=canvas.getContext("2d");
+  // กล้องหน้าแสดงภาพแบบกระจก จึงกลับภาพแนวนอนให้เหมือน preview
+  ctx.translate(canvas.width,0); ctx.scale(-1,1);
+  ctx.drawImage(video,0,0,canvas.width,canvas.height);
+  captured.push(canvas.toDataURL("image/jpeg",0.92));
+  const thumb=document.createElement("img");
+  thumb.src=captured[captured.length-1]; thumb.alt="ภาพที่ "+captured.length;
+  $("shots").appendChild(thumb);
+  if(captured.length<3){
+    $("counter").textContent=`ภาพที่ ${captured.length+1} / 3`;
+    $("captureBtn").textContent=`ถ่ายภาพที่ ${captured.length+1}`;
+    $("cameraStatus").textContent=`ถ่ายภาพที่ ${captured.length} แล้ว`;
+  }else{
+    $("captureBtn").disabled=true;
+    $("cameraStatus").textContent="ถ่ายครบ 3 ภาพแล้ว กำลังประกอบ Photo Strip";
+    stopCamera();
+    composeStrip();
+  }
+}
+function stopCamera(){
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+}
+async function composeStrip(){
+  try{
+    const frame=frameImages[selectedFrame];
+    const canvas=document.createElement("canvas");
+    canvas.width=APP_CONFIG.OUTPUT_WIDTH;
+    canvas.height=APP_CONFIG.OUTPUT_HEIGHT;
+    const ctx=canvas.getContext("2d");
+    ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);
+    const boxes=APP_CONFIG.FRAMES[selectedFrame];
+    for(let i=0;i<3;i++){
+      const photo=await loadImage(captured[i]);
+      const b=boxes[i];
+      drawCover(ctx,photo,b.x,b.y,b.w,b.h);
+    }
+    ctx.drawImage(frame,0,0,canvas.width,canvas.height);
+    const jpeg=canvas.toDataURL("image/jpeg",APP_CONFIG.JPEG_QUALITY);
+    $("resultImage").src=jpeg;
+    $("downloadLink").href=jpeg;
+    $("saveStatus").textContent="ประกอบภาพเรียบร้อยแล้ว";
+    showPanel("resultPanel");setStep(3);
+    // ยังไม่ส่งไป Apps Script จนกว่าจะตั้งค่า endpoint และทดสอบวิธีรับข้อมูล
+  }catch(err){alert("ประกอบภาพไม่สำเร็จ: "+err.message);resetBooth();}
+}
+function drawCover(ctx,img,x,y,w,h){
+  const scale=Math.max(w/img.width,h/img.height);
+  const sw=w/scale,sh=h/scale;
+  const sx=(img.width-sw)/2,sy=(img.height-sh)/2;
+  ctx.drawImage(img,sx,sy,sw,sh,x,y,w,h);
+}
+function resetBooth(){
+  stopCamera();captured=[];
+  $("shots").innerHTML="";
+  $("counter").textContent="ภาพที่ 1 / 3";
+  $("cameraStatus").textContent="";
+  $("captureBtn").disabled=false;
+  showPanel("choosePanel");setStep(1);
+}
+prepareFrames();
+</script>
+</body>
+</html>
