@@ -132,9 +132,8 @@ let selectedFrame = "FRAME_01";
 let stream = null;
 let captured = [];
 let frameImages = {};
-let cameraFacingMode = "user";
-let countdownRunning = false;
 let cameraFacingMode = "user"; // user = กล้องหน้า, environment = กล้องหลัง
+let countdownRunning = false;
 
 function setStep(n){
   ["s1","s2","s3"].forEach((id,i)=>$(id).classList.toggle("active",i===n-1));
