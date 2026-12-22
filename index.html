@@ -178,9 +178,16 @@ button:disabled {
   border-radius:14px;
   background:#f9fbf8;
 }
-.timer-text { display:flex; flex-direction:column; gap:3px; }
+.timer-text {
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+}
 .timer-text strong { font-size:14px; }
-.timer-text small { color:var(--muted); font-size:12px; }
+.timer-text small {
+  color:var(--muted);
+  font-size:12px;
+}
 .toggle {
   position:relative;
   width:54px;
@@ -221,6 +228,16 @@ button:disabled {
   font-size:56px;
   min-height:70px;
 }
+#qrImage {
+  width:min(280px,80%);
+  height:auto;
+  display:block;
+  margin:20px auto;
+  background:white;
+  padding:10px;
+  border:1px solid var(--line);
+  border-radius:12px;
+}
 @media(max-width:520px) {
   .wrap { padding:16px 12px 32px; }
   .panel { padding:15px; }
@@ -255,7 +272,7 @@ button:disabled {
       data-frame="FRAME_01">
       <img class="frame-preview"
         id="preview1"
-        alt="ตัวอย่างกรอบสีเขียว">
+        alt="กรอบสีเขียว">
       FRAME 01 · สีเขียว
     </button>
 
@@ -264,7 +281,7 @@ button:disabled {
       data-frame="FRAME_02">
       <img class="frame-preview"
         id="preview2"
-        alt="ตัวอย่างกรอบสีน้ำตาล">
+        alt="กรอบสีน้ำตาล">
       FRAME 02 · สีน้ำตาล
     </button>
   </div>
@@ -302,8 +319,7 @@ button:disabled {
     </label>
   </div>
 
-  <div class="counter hidden" id="countdown"
-    aria-live="assertive"></div>
+  <div class="counter hidden" id="countdown"></div>
 
   <div class="status" id="cameraStatus">
     กล้องพร้อมแล้ว
@@ -322,26 +338,26 @@ button:disabled {
   <div class="shots" id="shots"></div>
 </section>
 
-<!-- หน้าแสดง QR Code -->
+<!-- หน้ารับภาพ -->
 <section class="panel hidden" id="resultPanel">
   <h2 style="text-align:center">สแกน QR Code เพื่อรับภาพ</h2>
 
   <div class="status" id="saveStatus" aria-live="polite">
-    กำลังบันทึกภาพ...
+    กำลังบันทึกภาพลง Google Drive...
   </div>
 
-  <div id="qrArea" class="hidden" style="text-align:center">
-    <img id="qrImage"
-      alt="QR Code สำหรับรับภาพ"
-      style="width:min(260px,75%);height:auto;display:block;margin:18px auto">
+  <div id="qrArea" class="hidden">
+    <img id="qrImage" alt="QR Code สำหรับรับภาพ">
 
-    <p class="note">
+    <p class="note" style="text-align:center">
       สแกน QR Code ด้วยโทรศัพท์เพื่อเปิดและดาวน์โหลดภาพ
     </p>
   </div>
 
   <div class="actions">
-    <button id="againBtn" class="secondary">ถ่ายภาพชุดใหม่</button>
+    <button id="againBtn" class="secondary">
+      ถ่ายภาพชุดใหม่
+    </button>
   </div>
 
   <p class="note" style="text-align:center">
@@ -349,6 +365,7 @@ button:disabled {
   </p>
 </section>
 
+<!-- iframe รับผลจาก Apps Script -->
 <iframe
   name="uploadFrame"
   id="uploadFrame"
@@ -358,11 +375,19 @@ button:disabled {
 </div>
 
 <script>
+/************************************************
+ * CONFIGURATION
+ ************************************************/
+
 const APP_CONFIG = {
-  APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycbweeSEFHWz3dy0qil4igzYZabLYoo0VDNh9B5lIohkFVLrNQVWKiQN8ciGUhh2SOhqk/exec",
+  APPS_SCRIPT_URL:
+    "https://script.google.com/macros/s/AKfycbweeSEFHWz3dy0qil4igzYZabLYoo0VDNh9B5lIohkFVLrNQVWKiQN8ciGUhh2SOhqk/exec",
 
   FRAME_01_URL: "assets/FRAME_01.png",
   FRAME_02_URL: "assets/FRAME_02.png",
+
+  // พิกัดกรอบ FRAME 01 และ FRAME 02
+  // คงค่าที่ผ่านการปรับแล้ว ห้ามเปลี่ยน
 
   FRAMES: {
     FRAME_01: [
@@ -378,12 +403,15 @@ const APP_CONFIG = {
     ]
   },
 
-  FRAME_WIDTH: 682,
-  FRAME_HEIGHT: 2048,
   OUTPUT_WIDTH: 682,
   OUTPUT_HEIGHT: 2048,
   JPEG_QUALITY: 0.92
 };
+
+
+/************************************************
+ * VARIABLES
+ ************************************************/
 
 const $ = id => document.getElementById(id);
 
@@ -393,18 +421,20 @@ let captured = [];
 let frameImages = {};
 let cameraFacingMode = "user";
 let countdownRunning = false;
-let uploadStarted = false;
+let uploadInProgress = false;
+let currentUploadId = null;
 
 
-/* เปลี่ยนขั้นตอน */
+/************************************************
+ * PAGE CONTROL
+ ************************************************/
+
 function setStep(n) {
   ["s1","s2","s3"].forEach((id,i) => {
     $(id).classList.toggle("active",i===n-1);
   });
 }
 
-
-/* แสดงหน้าที่ต้องการ */
 function showPanel(id) {
   ["choosePanel","cameraPanel","resultPanel"].forEach(x => {
     $(x).classList.toggle("hidden",x!==id);
@@ -412,7 +442,10 @@ function showPanel(id) {
 }
 
 
-/* โหลดรูปภาพ */
+/************************************************
+ * IMAGE LOADING
+ ************************************************/
+
 function loadImage(src) {
   return new Promise((resolve,reject) => {
     const img = new Image();
@@ -427,8 +460,6 @@ function loadImage(src) {
   });
 }
 
-
-/* โหลดกรอบ */
 async function prepareFrames() {
   try {
     frameImages.FRAME_01 =
@@ -441,13 +472,16 @@ async function prepareFrames() {
     $("preview2").src = APP_CONFIG.FRAME_02_URL;
 
   } catch(err) {
+    console.error(err);
     $("cameraStatus").textContent = err.message;
-    console.warn(err);
   }
 }
 
 
-/* เลือกกรอบ */
+/************************************************
+ * FRAME SELECTION
+ ************************************************/
+
 document.querySelectorAll(".frame-choice").forEach(btn => {
   btn.addEventListener("click",() => {
     selectedFrame = btn.dataset.frame;
@@ -459,24 +493,28 @@ document.querySelectorAll(".frame-choice").forEach(btn => {
 });
 
 
-/* ปุ่มต่าง ๆ */
+/************************************************
+ * BUTTON EVENTS
+ ************************************************/
+
 $("startBtn").addEventListener("click",startCamera);
 $("cancelBtn").addEventListener("click",resetBooth);
 $("captureBtn").addEventListener("click",startCountdown);
 $("switchCameraBtn").addEventListener("click",switchCamera);
 $("againBtn").addEventListener("click",resetBooth);
 
-
-/* เปิดหรือปิดนับถอยหลัง */
 $("timerToggle").addEventListener("change",() => {
-  const enabled = $("timerToggle").checked;
-
   $("timerDescription").textContent =
-    enabled ? "เปิดใช้งาน 3 วินาที" : "ปิดใช้งาน ถ่ายทันที";
+    $("timerToggle").checked
+      ? "เปิดใช้งาน 3 วินาที"
+      : "ปิดใช้งาน ถ่ายทันที";
 });
 
 
-/* เปิดกล้อง */
+/************************************************
+ * CAMERA
+ ************************************************/
+
 async function startCamera() {
   try {
     if(!navigator.mediaDevices?.getUserMedia) {
@@ -498,8 +536,6 @@ async function startCamera() {
     await openCamera();
 
     captured = [];
-    uploadStarted = false;
-
     $("shots").innerHTML = "";
 
     $("captureBtn").disabled = false;
@@ -517,8 +553,6 @@ async function startCamera() {
   }
 }
 
-
-/* เปิดกล้องตามโหมด */
 async function openCamera() {
   if(stream) {
     stream.getTracks().forEach(track => track.stop());
@@ -541,49 +575,55 @@ async function openCamera() {
 
   $("switchCameraBtn").textContent =
     cameraFacingMode === "user"
-    ? "เปลี่ยนเป็นกล้องหลัง"
-    : "เปลี่ยนเป็นกล้องหน้า";
+      ? "เปลี่ยนเป็นกล้องหลัง"
+      : "เปลี่ยนเป็นกล้องหน้า";
 
   await $("video").play();
 }
 
-
-/* สลับกล้อง */
 async function switchCamera() {
   if(!stream || countdownRunning) return;
 
-  const btn = $("switchCameraBtn");
-  btn.disabled = true;
+  $("switchCameraBtn").disabled = true;
 
-  const nextMode =
+  const previousMode = cameraFacingMode;
+
+  cameraFacingMode =
     cameraFacingMode === "user" ? "environment" : "user";
 
   try {
-    cameraFacingMode = nextMode;
-
     await openCamera();
 
     $("cameraStatus").textContent =
       cameraFacingMode === "environment"
-      ? "ใช้กล้องหลังอยู่"
-      : "ใช้กล้องหน้าอยู่";
+        ? "ใช้กล้องหลังอยู่"
+        : "ใช้กล้องหน้าอยู่";
 
   } catch(err) {
-    cameraFacingMode =
-      cameraFacingMode === "user" ? "environment" : "user";
+    cameraFacingMode = previousMode;
 
     $("cameraStatus").textContent =
-      "สลับกล้องไม่สำเร็จ: "+err.message;
+      "สลับกล้องไม่สำเร็จ";
 
     alert("สลับกล้องไม่สำเร็จ: "+err.message);
 
   } finally {
-    btn.disabled = false;
+    $("switchCameraBtn").disabled = false;
+  }
+}
+
+function stopCamera() {
+  if(stream) {
+    stream.getTracks().forEach(t => t.stop());
+    stream = null;
   }
 }
 
 
-/* นับถอยหลังก่อนถ่าย */
+/************************************************
+ * COUNTDOWN
+ ************************************************/
+
 async function startCountdown() {
   if(countdownRunning || captured.length>=3) return;
 
@@ -592,10 +632,9 @@ async function startCountdown() {
   $("captureBtn").disabled = true;
   $("switchCameraBtn").disabled = true;
 
-  const enabled = $("timerToggle").checked;
-
-  if(enabled) {
+  if($("timerToggle").checked) {
     const countdown = $("countdown");
+
     countdown.classList.remove("hidden");
 
     for(let n=3;n>=1;n--) {
@@ -618,7 +657,10 @@ async function startCountdown() {
 }
 
 
-/* ถ่ายภาพ */
+/************************************************
+ * CAPTURE PHOTO
+ ************************************************/
+
 function capturePhoto() {
   const video = $("video");
 
@@ -677,16 +719,10 @@ function capturePhoto() {
 }
 
 
-/* ปิดกล้อง */
-function stopCamera() {
-  if(stream) {
-    stream.getTracks().forEach(t => t.stop());
-    stream = null;
-  }
-}
+/************************************************
+ * COMPOSE PHOTO STRIP
+ ************************************************/
 
-
-/* ประกอบภาพ Photo Strip */
 async function composeStrip() {
   try {
     const frame = frameImages[selectedFrame];
@@ -710,7 +746,7 @@ async function composeStrip() {
       drawCover(ctx,photo,b.x,b.y,b.w,b.h);
     }
 
-    // วางกรอบ PNG ทับภาพ โดยคงพิกัดเดิม
+    // วางกรอบ PNG ทับภาพ
     ctx.drawImage(frame,0,0,canvas.width,canvas.height);
 
     const jpeg = canvas.toDataURL(
@@ -727,42 +763,20 @@ async function composeStrip() {
     $("saveStatus").textContent =
       "กำลังบันทึกภาพลง Google Drive...";
 
-    uploadStarted = true;
-
-    // ส่งข้อมูลด้วย HTML Form ไปยัง Apps Script ผ่าน iframe
-    const form = document.createElement("form");
-
-    form.method = "POST";
-    form.action = APP_CONFIG.APPS_SCRIPT_URL;
-    form.target = "uploadFrame";
-    form.enctype = "application/x-www-form-urlencoded";
-
-    const payload = document.createElement("input");
-
-    payload.type = "hidden";
-    payload.name = "payload";
-
-    payload.value = JSON.stringify({
-      imageData: jpeg,
-      frame: selectedFrame
-    });
-
-    form.appendChild(payload);
-
-    document.body.appendChild(form);
-
-    form.submit();
-
-    form.remove();
+    uploadPhoto(jpeg);
 
   } catch(err) {
+    console.error(err);
     alert("ประกอบภาพไม่สำเร็จ: "+err.message);
     resetBooth();
   }
 }
 
 
-/* ครอปภาพให้เต็มช่อง */
+/************************************************
+ * DRAW PHOTO TO FIT FRAME
+ ************************************************/
+
 function drawCover(ctx,img,x,y,w,h) {
   const scale = Math.max(
     w/img.width,
@@ -783,42 +797,120 @@ function drawCover(ctx,img,x,y,w,h) {
 }
 
 
-/* รับผลการบันทึกจาก Google Apps Script */
-window.addEventListener("message", event => {
-  if(event.source !== $("uploadFrame").contentWindow) return;
+/************************************************
+ * UPLOAD PHOTO TO GOOGLE APPS SCRIPT
+ ************************************************/
 
+function uploadPhoto(jpeg) {
+  if(uploadInProgress) return;
+
+  uploadInProgress = true;
+
+  currentUploadId =
+    "PHOTO_" + Date.now() + "_" +
+    Math.random().toString(36).slice(2);
+
+  const form = document.createElement("form");
+
+  form.method = "POST";
+  form.action = APP_CONFIG.APPS_SCRIPT_URL;
+  form.target = "uploadFrame";
+  form.enctype = "application/x-www-form-urlencoded";
+
+  const payload = document.createElement("input");
+
+  payload.type = "hidden";
+  payload.name = "payload";
+
+  payload.value = JSON.stringify({
+    imageData: jpeg,
+    frame: selectedFrame
+  });
+
+  form.appendChild(payload);
+
+  document.body.appendChild(form);
+
+  try {
+    form.submit();
+  } catch(err) {
+    uploadInProgress = false;
+
+    $("saveStatus").textContent =
+      "ส่งภาพไม่สำเร็จ กรุณาลองใหม่";
+
+    console.error(err);
+  }
+
+  form.remove();
+
+  // แจ้งเตือนหากไม่มีผลตอบกลับ
+  setTimeout(() => {
+    if(uploadInProgress) {
+      $("saveStatus").textContent =
+        "ยังไม่ได้รับการยืนยันจากระบบ กรุณาตรวจสอบกับเจ้าหน้าที่ก่อนถ่ายซ้ำ";
+    }
+  },30000);
+}
+
+
+/************************************************
+ * RECEIVE RESULT FROM GOOGLE APPS SCRIPT
+ *
+ * จุดแก้ไขสำคัญ:
+ * ไม่ตรวจ event.source เพราะ Apps Script
+ * อาจมีการเปลี่ยน iframe ระหว่าง redirect
+ ************************************************/
+
+window.addEventListener("message", event => {
   const message = event.data;
 
-  if(!message || message.type !== "PHOTO_BOOTH_SAVE_RESULT") {
+  if(!message ||
+     message.type !== "PHOTO_BOOTH_SAVE_RESULT") {
     return;
   }
 
   const result = message.data;
 
+  console.log("PHOTO BOOTH SAVE RESULT:",result);
+
+  uploadInProgress = false;
+
   if(result && result.success && result.qrUrl) {
+
     const qrImageUrl =
-      "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=" +
+      "https://api.qrserver.com/v1/create-qr-code/" +
+      "?size=400x400&data=" +
       encodeURIComponent(result.qrUrl);
+
+    $("qrImage").onload = () => {
+      $("qrArea").classList.remove("hidden");
+      $("saveStatus").textContent =
+        "บันทึกภาพเรียบร้อยแล้ว";
+    };
+
+    $("qrImage").onerror = () => {
+      $("saveStatus").textContent =
+        "บันทึกภาพสำเร็จ แต่สร้าง QR Code ไม่สำเร็จ กรุณาแจ้งเจ้าหน้าที่";
+    };
 
     $("qrImage").src = qrImageUrl;
 
-    $("qrArea").classList.remove("hidden");
-
-    $("saveStatus").textContent =
-      "บันทึกภาพเรียบร้อยแล้ว";
-
   } else {
-    console.error("Photo Booth save error:", result);
 
     $("qrArea").classList.add("hidden");
 
     $("saveStatus").textContent =
+      result?.message ||
       "บันทึกภาพไม่สำเร็จ กรุณาแจ้งเจ้าหน้าที่";
   }
 });
 
 
-/* กลับไปเริ่มใหม่ */
+/************************************************
+ * RESET BOOTH
+ ************************************************/
+
 function resetBooth() {
   stopCamera();
 
@@ -829,6 +921,8 @@ function resetBooth() {
   $("cameraStatus").textContent = "";
 
   $("captureBtn").disabled = false;
+  $("captureBtn").textContent = "ถ่ายภาพที่ 1";
+
   $("switchCameraBtn").disabled = false;
 
   $("countdown").classList.add("hidden");
@@ -837,10 +931,10 @@ function resetBooth() {
   $("qrArea").classList.add("hidden");
   $("qrImage").removeAttribute("src");
 
-  $("saveStatus").textContent = "กำลังบันทึกภาพ...";
+  $("saveStatus").textContent =
+    "กำลังบันทึกภาพลง Google Drive...";
 
   countdownRunning = false;
-  uploadStarted = false;
   cameraFacingMode = "user";
 
   showPanel("choosePanel");
@@ -848,7 +942,10 @@ function resetBooth() {
 }
 
 
-/* โหลดกรอบเมื่อเปิดหน้าเว็บ */
+/************************************************
+ * INITIALIZE
+ ************************************************/
+
 prepareFrames();
 
 </script>
